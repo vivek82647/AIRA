@@ -2,8 +2,10 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# System deps needed by opencv / insightface
+# System deps needed by opencv / insightface (build-essential gives gcc/g++
+# needed to compile insightface's C extensions during pip install)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
     libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
