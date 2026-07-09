@@ -5,6 +5,10 @@
     <h2 class="page-title"><i class="fa fa-camera" style="font-size:22px;color:var(--accent-2);"></i> Upload Classroom Photo</h2>
     <p class="page-subtitle">Upload a group photo to automatically mark attendance for recognized faces.</p>
 
+    {% if error %}
+    <div class="alert alert-danger" style="border-radius:10px;padding:10px 14px;margin-bottom:16px;">{{ error }}</div>
+    {% endif %}
+
     <div class="upload-card">
         <form method="POST" enctype="multipart/form-data">
 

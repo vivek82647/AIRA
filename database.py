@@ -76,8 +76,14 @@ def connect_db():
         raw = psycopg2.connect(DATABASE_URL)
         return _PGConnection(raw)
 
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    # timeout=15 -> agar dusra thread/write DB ko lock kiye hai, to turant fail
+    # hone ke bajaye 15 sec tak retry karega (fixes "database is locked" errors)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)
     conn.execute("PRAGMA foreign_keys = ON")
+    # WAL mode: reads aur writes concurrently chal sakte hain, gunicorn ke
+    # multiple threads/workers ek hi baar DB access karein to bhi lock nahi lagega
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=15000;")
     return conn
 
 

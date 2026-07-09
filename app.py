@@ -1,5 +1,6 @@
 # ================== IMPORTS ==================
 import os
+import sqlite3
 import pickle
 import numpy as np
 import cv2  # opencv-python-headless: drawing/imwrite work fine, no GUI needed
@@ -183,13 +184,24 @@ def register():
         conn = connect_db()
         cur = conn.cursor()
 
-        cur.execute(
-            "INSERT INTO students (name, roll, batch, encoding, institution_id) VALUES (?,?,?,?,?)",
-            (name, roll, batch, pickle.dumps(avg_encoding), get_inst_id())
-        )
-
-        conn.commit()
-        conn.close()
+        try:
+            cur.execute(
+                "INSERT INTO students (name, roll, batch, encoding, institution_id) VALUES (?,?,?,?,?)",
+                (name, roll, batch, pickle.dumps(avg_encoding), get_inst_id())
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            return render_template(
+                "register.html",
+                error=f"Roll number '{roll}' already registered hai. Alag roll number use karo ya pehle wale student ko delete karo."
+            )
+        except sqlite3.OperationalError:
+            return render_template(
+                "register.html",
+                error="Database busy hai (bahut zyada requests aa rahi hain), thodi der baad dobara try karo."
+            )
+        finally:
+            conn.close()
 
         return redirect("/students")
 
@@ -238,13 +250,27 @@ def upload():
     if request.method == "POST":
         file = request.files.get("photo")
 
-        if not file:
-            return render_template("upload.html")
+        if not file or not file.filename:
+            return render_template("upload.html", error="Koi photo select nahi ki. Photo choose karo aur dobara try karo.")
+
+        # Sirf image files allow karo (video/mp4 jaise galat files reject ho jaayenge)
+        allowed_mimetypes = {"image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"}
+        if file.mimetype not in allowed_mimetypes:
+            return render_template(
+                "upload.html",
+                error=f"'{file.filename}' ek valid image nahi hai (video/other file select ho gayi lagta hai). Sirf JPG/PNG/WEBP photo upload karo."
+            )
+
+        try:
+            img = np.array(Image.open(file).convert("RGB"))
+        except Exception:
+            return render_template(
+                "upload.html",
+                error="Ye file image ke roop me open nahi ho payi. Please ek valid photo (JPG/PNG) upload karo."
+            )
 
         conn = connect_db()
         cur = conn.cursor()
-
-        img = np.array(Image.open(file).convert("RGB"))
 
         # detection + embedding both come from the same engine now
         faces = engine.get_faces(img)
