@@ -193,12 +193,12 @@ def register():
         except sqlite3.IntegrityError:
             return render_template(
                 "register.html",
-                error=f"Roll number '{roll}' already registered hai. Alag roll number use karo ya pehle wale student ko delete karo."
+                error=f"Roll number '{roll}' pehle se register hai. Alag roll number try karo ya purana record delete karke dobara register karo."
             )
-        except sqlite3.OperationalError:
+        except Exception as e:
             return render_template(
                 "register.html",
-                error="Database busy hai (bahut zyada requests aa rahi hain), thodi der baad dobara try karo."
+                error=f"Registration fail ho gaya: {e}"
             )
         finally:
             conn.close()
@@ -250,27 +250,13 @@ def upload():
     if request.method == "POST":
         file = request.files.get("photo")
 
-        if not file or not file.filename:
-            return render_template("upload.html", error="Koi photo select nahi ki. Photo choose karo aur dobara try karo.")
-
-        # Sirf image files allow karo (video/mp4 jaise galat files reject ho jaayenge)
-        allowed_mimetypes = {"image/jpeg", "image/png", "image/jpg", "image/webp", "image/bmp"}
-        if file.mimetype not in allowed_mimetypes:
-            return render_template(
-                "upload.html",
-                error=f"'{file.filename}' ek valid image nahi hai (video/other file select ho gayi lagta hai). Sirf JPG/PNG/WEBP photo upload karo."
-            )
-
-        try:
-            img = np.array(Image.open(file).convert("RGB"))
-        except Exception:
-            return render_template(
-                "upload.html",
-                error="Ye file image ke roop me open nahi ho payi. Please ek valid photo (JPG/PNG) upload karo."
-            )
+        if not file:
+            return render_template("upload.html")
 
         conn = connect_db()
         cur = conn.cursor()
+
+        img = np.array(Image.open(file).convert("RGB"))
 
         # detection + embedding both come from the same engine now
         faces = engine.get_faces(img)
