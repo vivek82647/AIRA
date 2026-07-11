@@ -14,7 +14,7 @@ from face_engine import FaceEngine
 from match_utils import find_best_match, decode_base64_image
 
 # ================== CONFIG ==================
-CONFIDENCE_THRESHOLD = 0.5  # cosine similarity threshold (0-1)
+CONFIDENCE_THRESHOLD = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.4"))  # cosine similarity threshold (0-1), tuned for buffalo_l
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "secret123")
