@@ -24,6 +24,8 @@ class _PGCursor:
         self.lastrowid = None
 
     def execute(self, query, params=()):
+        import psycopg2.errors
+
         pg_query = query.replace("?", "%s")
         is_insert = pg_query.strip().upper().startswith("INSERT")
         if is_insert and "RETURNING" not in pg_query.upper():
@@ -33,13 +35,18 @@ class _PGCursor:
             if is_insert:
                 row = self._cur.fetchone()
                 self.lastrowid = row[0] if row else None
+        except psycopg2.errors.UndefinedColumn:
+            # table has no "id" column -> rollback then retry without RETURNING
+            self._cur.connection.rollback()
+            self._cur.execute(query.replace("?", "%s"), params)
+            self.lastrowid = None
         except Exception:
-            # some inserts hit tables without an "id" column path issues -> retry plain
-            if is_insert:
-                self._cur.execute(query.replace("?", "%s"), params)
-                self.lastrowid = None
-            else:
-                raise
+            # real errors (e.g. UniqueViolation on duplicate roll/email) must
+            # propagate so app.py's except blocks can show a friendly message.
+            # Roll back so the connection isn't left in "aborted transaction"
+            # state for whatever runs next on it.
+            self._cur.connection.rollback()
+            raise
         return self
 
     def fetchone(self):
@@ -62,6 +69,9 @@ class _PGConnection:
 
     def commit(self):
         self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
 
     def close(self):
         self._conn.close()
@@ -136,6 +146,12 @@ def init_db():
             INSERT INTO institutions (id, name, email, password)
             VALUES (1, 'Demo Institute', 'admin@aira.com', '1234')
             ON CONFLICT (id) DO NOTHING
+        """)
+        # Manually inserting id=1 does NOT advance institutions_id_seq, so the
+        # next INSERT INTO institutions (no explicit id) would also try id=1
+        # and crash with "duplicate key ... institutions_pkey". Sync it here.
+        cur.execute("""
+            SELECT setval('institutions_id_seq', COALESCE((SELECT MAX(id) FROM institutions), 1))
         """)
         cur.execute("""
             INSERT INTO users (name, email, password, role, institution_id)

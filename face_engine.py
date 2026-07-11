@@ -13,8 +13,9 @@ import os
 import numpy as np
 from insightface.app import FaceAnalysis
 
-MODEL_NAME = os.environ.get("FACE_MODEL", "buffalo_l")   # was buffalo_s
-DET_SIZE = int(os.environ.get("FACE_DET_SIZE", "640"))    # was 320
+MODEL_NAME = os.environ.get("FACE_MODEL", "buffalo_l")
+DET_SIZE = int(os.environ.get("FACE_DET_SIZE", "640"))
+
 
 class FaceEngine:
     _instance = None

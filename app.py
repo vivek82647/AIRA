@@ -118,20 +118,27 @@ def signup():
             conn.close()
             return render_template("signup.html", error="Institute already exists")
 
-        cur.execute(
-            "INSERT INTO institutions (name, email, password) VALUES (?,?,?)",
-            (institute_name, email, password)
-        )
-        inst_id = cur.lastrowid
+        try:
+            cur.execute(
+                "INSERT INTO institutions (name, email, password) VALUES (?,?,?)",
+                (institute_name, email, password)
+            )
+            inst_id = cur.lastrowid
 
-        cur.execute(
-            "INSERT INTO users (name, email, password, role, institution_id) VALUES (?,?,?,?,?)",
-            (institute_name + " Admin", email, password, "admin", inst_id)
-        )
+            cur.execute(
+                "INSERT INTO users (name, email, password, role, institution_id) VALUES (?,?,?,?,?)",
+                (institute_name + " Admin", email, password, "admin", inst_id)
+            )
 
-        conn.commit()
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.close()
+            return render_template("signup.html", error="Institute already exists")
+        except Exception as e:
+            conn.close()
+            return render_template("signup.html", error=f"Signup fail ho gaya: {e}")
+
         conn.close()
-
         return redirect("/login")
 
     return render_template("signup.html")
@@ -196,6 +203,11 @@ def register():
                 error=f"Roll number '{roll}' pehle se register hai. Alag roll number try karo ya purana record delete karke dobara register karo."
             )
         except Exception as e:
+            if "unique" in str(e).lower() or "duplicate" in str(e).lower():
+                return render_template(
+                    "register.html",
+                    error=f"Roll number '{roll}' pehle se register hai. Alag roll number try karo ya purana record delete karke dobara register karo."
+                )
             return render_template(
                 "register.html",
                 error=f"Registration fail ho gaya: {e}"
