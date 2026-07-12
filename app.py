@@ -8,7 +8,7 @@ import cv2  # opencv-python-headless: drawing/imwrite work fine, no GUI needed
 from datetime import datetime, timedelta
 from PIL import Image
 
-from flask import Flask, render_template, request, redirect, session, jsonify
+from flask import Flask, render_template, request, redirect, session, jsonify, send_file
 
 from database import connect_db, init_db
 from face_engine import FaceEngine
@@ -120,9 +120,10 @@ def signup():
             return render_template("signup.html", error="Institute already exists")
 
         try:
+            new_api_key = secrets.token_urlsafe(24)
             cur.execute(
-                "INSERT INTO institutions (name, email, password) VALUES (?,?,?)",
-                (institute_name, email, password)
+                "INSERT INTO institutions (name, email, password, api_key) VALUES (?,?,?,?)",
+                (institute_name, email, password, new_api_key)
             )
             inst_id = cur.lastrowid
 
@@ -387,6 +388,179 @@ def self_register(token):
         return render_template("self_register.html", success=True, student_name=name)
 
     return render_template("self_register.html", default_batch=default_batch)
+
+
+# ================== CCTV / LIVE CAMERA INTEGRATION ==================
+@app.route("/cameras", methods=["GET", "POST"])
+def cameras():
+    if not session.get("admin"):
+        return redirect("/login")
+
+    inst_id = get_inst_id()
+    conn = connect_db()
+    cur = conn.cursor()
+
+    if request.method == "POST":
+        room_name = request.form.get("room_name", "").strip()
+        rtsp_url = request.form.get("rtsp_url", "").strip()
+        if room_name and rtsp_url:
+            cur.execute(
+                "INSERT INTO cameras (institution_id, room_name, rtsp_url, is_active, created_at) VALUES (?,?,?,1,?)",
+                (inst_id, room_name, rtsp_url, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            )
+            conn.commit()
+
+    cur.execute("SELECT api_key FROM institutions WHERE id=?", (inst_id,))
+    row = cur.fetchone()
+    api_key = row[0] if row else None
+    # Safety net: should already exist from init_db's backfill / signup, but
+    # generate on the fly if it's somehow still missing.
+    if not api_key:
+        api_key = secrets.token_urlsafe(24)
+        cur.execute("UPDATE institutions SET api_key=? WHERE id=?", (api_key, inst_id))
+        conn.commit()
+
+    cur.execute(
+        "SELECT id, room_name, rtsp_url, is_active FROM cameras WHERE institution_id=? ORDER BY id DESC",
+        (inst_id,)
+    )
+    cams = [{"id": r[0], "room_name": r[1], "rtsp_url": r[2], "is_active": bool(r[3])} for r in cur.fetchall()]
+    conn.close()
+
+    return render_template(
+        "cameras.html",
+        cameras=cams,
+        api_key=api_key,
+        backend_url=request.host_url.rstrip("/")
+    )
+
+
+@app.route("/cameras/deactivate/<int:cam_id>", methods=["POST"])
+def deactivate_camera(cam_id):
+    if not session.get("admin"):
+        return redirect("/login")
+    inst_id = get_inst_id()
+    conn = connect_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE cameras SET is_active=0 WHERE id=? AND institution_id=?", (cam_id, inst_id))
+    conn.commit()
+    conn.close()
+    return redirect("/cameras")
+
+
+@app.route("/cameras/regenerate-key", methods=["POST"])
+def regenerate_api_key():
+    if not session.get("admin"):
+        return redirect("/login")
+    inst_id = get_inst_id()
+    new_key = secrets.token_urlsafe(24)
+    conn = connect_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE institutions SET api_key=? WHERE id=?", (new_key, inst_id))
+    conn.commit()
+    conn.close()
+    return redirect("/cameras")
+
+
+@app.route("/download-agent")
+def download_agent():
+    if not session.get("admin"):
+        return redirect("/login")
+    return send_file(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "cctv_agent.py"),
+        as_attachment=True,
+        download_name="cctv_agent.py"
+    )
+
+
+def _authenticate_agent():
+    """Returns institution_id if the request's api_key is valid, else None.
+    Institutes are matched by API key, not by URL or session -> this is what
+    makes the CCTV agent work identically for any institute using AIRA,
+    regardless of camera brand or where the agent script happens to run."""
+    payload = request.get_json(silent=True) or {}
+    api_key = request.form.get("api_key") or payload.get("api_key")
+    if not api_key:
+        return None
+    conn = connect_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id FROM institutions WHERE api_key=?", (api_key,))
+    row = cur.fetchone()
+    conn.close()
+    return row[0] if row else None
+
+
+@app.route("/api/agent/recognize", methods=["POST"])
+def api_agent_recognize():
+    """Called by the local CCTV agent script with one captured frame + room_name.
+    Runs the same recognition + duplicate-per-day attendance marking as the
+    browser-based live attendance flow, just authenticated via api_key instead
+    of an admin session (since this runs unattended on the institute's own PC,
+    connected to whatever RTSP source their CCTV/DVR/NVR exposes)."""
+    inst_id = _authenticate_agent()
+    if not inst_id:
+        return jsonify({"error": "invalid api_key"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    data_url = payload.get("image")
+    room_name = payload.get("room_name", "")
+
+    if not data_url:
+        return jsonify({"error": "no image"}), 400
+
+    try:
+        img = decode_base64_image(data_url)
+    except Exception:
+        return jsonify({"error": "bad image"}), 400
+
+    conn = connect_db()
+    cur = conn.cursor()
+
+    cur.execute("SELECT name, roll, encoding FROM students WHERE institution_id=?", (inst_id,))
+    students_db = cur.fetchall()
+
+    embeddings, labels = [], []
+    for s in students_db:
+        emb = pickle.loads(s[2])
+        if emb is None:
+            continue
+        embeddings.append(emb)
+        labels.append((s[0], s[1]))
+
+    faces = engine.get_faces(img)
+    today = datetime.now().strftime("%Y-%m-%d")
+    results = []
+
+    for box, emb in faces:
+        match, score = find_best_match(emb, embeddings, labels, CONFIDENCE_THRESHOLD)
+        name_out, roll_out, status = "Unknown", None, "unknown"
+
+        if match:
+            name_out, roll_out = match
+            status = "matched"
+
+            cur.execute(
+                "SELECT 1 FROM attendance WHERE roll=? AND date=? AND institution_id=?",
+                (roll_out, today, inst_id)
+            )
+            if not cur.fetchone():
+                cur.execute(
+                    "INSERT INTO attendance (name, roll, date, time, confidence, institution_id) VALUES (?,?,?,?,?,?)",
+                    (name_out, roll_out, today, datetime.now().strftime("%H:%M:%S"), score, inst_id)
+                )
+                conn.commit()
+                status = "marked"
+
+        results.append({
+            "name": name_out,
+            "roll": roll_out,
+            "score": round(score, 3),
+            "status": status,
+            "room": room_name
+        })
+
+    conn.close()
+    return jsonify({"faces": results})
 
 
 # ================== STUDENTS ==================

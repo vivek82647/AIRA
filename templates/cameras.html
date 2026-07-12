@@ -1,0 +1,82 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="form-container">
+    <div class="form-card register-card" style="max-width:640px;">
+        <h2>Live Attendance via Existing CCTV</h2>
+        <p class="subtitle">Use your institute's existing CCTV/DVR/NVR camera to mark attendance automatically — no separate webcam needed. Works with any IP camera or DVR that provides an RTSP feed.</p>
+
+        <h3 style="font-size:16px;margin:20px 0 10px;color:var(--text);">Step 1 — Add your camera</h3>
+        <form method="POST" style="margin-bottom:24px;">
+            <div class="input-group">
+                <label>Room / Class Name</label>
+                <input type="text" name="room_name" placeholder="e.g. Classroom 3, Main Hall..." required>
+            </div>
+            <div class="input-group">
+                <label>RTSP URL</label>
+                <input type="text" name="rtsp_url" placeholder="rtsp://username:password@camera-ip:554/stream" required>
+            </div>
+            <p style="font-size:12px;color:var(--text-muted);margin:-10px 0 12px;">
+                Most IP cameras and DVR/NVR systems provide this in their network/RTSP settings. Check your camera's manual or admin panel if unsure.
+            </p>
+            <button type="submit" class="btn-primary w-100">+ Add Camera</button>
+        </form>
+
+        {% if cameras %}
+        <h3 style="font-size:16px;margin-bottom:12px;color:var(--text);">Your Cameras</h3>
+        {% for cam in cameras %}
+        <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-weight:600;color:var(--text);">{{ cam.room_name }}</div>
+                    <div style="font-size:12px;color:var(--text-muted);word-break:break-all;">{{ cam.rtsp_url }}</div>
+                </div>
+                {% if cam.is_active %}
+                    <form method="POST" action="/cameras/deactivate/{{ cam.id }}">
+                        <button type="submit" style="padding:8px 14px;font-size:12px;border-radius:8px;border:1px solid #dc2626;background:transparent;color:#dc2626;">Remove</button>
+                    </form>
+                {% else %}
+                    <span style="color:var(--text-muted);font-size:12px;">Removed</span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        <h3 style="font-size:16px;margin:24px 0 10px;color:var(--text);">Step 2 — Download and run the agent</h3>
+        <p class="subtitle" style="text-align:left;">
+            Download this script and run it on any PC connected to your camera's network
+            (your office computer, a mini-PC near the DVR, etc.). It reads the camera feed,
+            recognizes registered students, and sends attendance here automatically — the
+            video itself never leaves your building.
+        </p>
+
+        <a href="/download-agent" class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-bottom:20px;">⬇ Download Agent Script (cctv_agent.py)</a>
+
+        <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;margin-bottom:20px;">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">Your institute's API Key (needed by the agent):</div>
+            <div style="display:flex;gap:8px;">
+                <input type="text" readonly value="{{ api_key }}"
+                       style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;"
+                       onclick="this.select()">
+                <button type="button" class="btn-primary" style="width:auto;padding:8px 14px;font-size:12px;"
+                        onclick="navigator.clipboard.writeText('{{ api_key }}'); this.textContent='Copied!'">Copy</button>
+            </div>
+            <form method="POST" action="/cameras/regenerate-key" style="margin-top:10px;"
+                  onsubmit="return confirm('This will invalidate the old key — any running agent will need the new one. Continue?');">
+                <button type="submit" style="padding:6px 12px;font-size:12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text-muted);">Regenerate Key</button>
+            </form>
+        </div>
+
+        <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;font-size:13px;color:var(--text-muted);">
+            <strong style="color:var(--text);">Run it like this:</strong><br>
+            <code style="display:block;background:var(--bg);padding:10px;border-radius:8px;margin-top:8px;font-size:12px;overflow-x:auto;">
+                python cctv_agent.py --backend "{{ backend_url }}" --api-key "{{ api_key }}" --rtsp "rtsp://your-camera-url" --room "Classroom 3"
+            </code>
+        </div>
+
+        <a href="/" class="back-link" style="display:block;margin-top:20px;">← Back to Dashboard</a>
+    </div>
+</div>
+
+{% endblock %}

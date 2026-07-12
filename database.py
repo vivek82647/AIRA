@@ -1,5 +1,6 @@
 import sqlite3
 import os
+import secrets
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aira.db")
 
@@ -154,6 +155,19 @@ def init_db():
             )
         """)
         cur.execute("""
+            CREATE TABLE IF NOT EXISTS cameras (
+                id SERIAL PRIMARY KEY,
+                institution_id INTEGER,
+                room_name TEXT,
+                rtsp_url TEXT,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT
+            )
+        """)
+        # api_key existing institutions won't have this column yet -> add it
+        # safely (IF NOT EXISTS is supported on Postgres 9.6+ / Neon).
+        cur.execute("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS api_key TEXT")
+        cur.execute("""
             INSERT INTO institutions (id, name, email, password)
             VALUES (1, 'Demo Institute', 'admin@aira.com', '1234')
             ON CONFLICT (id) DO NOTHING
@@ -220,8 +234,32 @@ def init_db():
                 is_active INTEGER DEFAULT 1
             )
         """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS cameras (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                institution_id INTEGER,
+                room_name TEXT,
+                rtsp_url TEXT,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT
+            )
+        """)
+        # SQLite has no "ADD COLUMN IF NOT EXISTS" -> check manually.
+        cur.execute("PRAGMA table_info(institutions)")
+        existing_cols = [row[1] for row in cur.fetchall()]
+        if "api_key" not in existing_cols:
+            cur.execute("ALTER TABLE institutions ADD COLUMN api_key TEXT")
         cur.execute("INSERT OR IGNORE INTO institutions (id, name, email, password) VALUES (1, 'Demo Institute', 'admin@aira.com', '1234')")
         cur.execute("INSERT OR IGNORE INTO users (name, email, password, role, institution_id) VALUES ('Admin', 'admin@aira.com', '1234', 'admin', 1)")
+
+    # Backfill: any institution without an api_key yet (existing rows from
+    # before this column existed, or created some other way) gets one now.
+    cur.execute("SELECT id FROM institutions WHERE api_key IS NULL")
+    for (row_id,) in cur.fetchall():
+        cur.execute(
+            "UPDATE institutions SET api_key=? WHERE id=?",
+            (secrets.token_urlsafe(24), row_id)
+        )
 
     conn.commit()
     conn.close()
