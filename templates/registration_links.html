@@ -4,7 +4,7 @@
 <div class="form-container">
     <div class="form-card register-card" style="max-width:560px;">
         <h2>Student Self-Registration Link</h2>
-        <p class="subtitle">Link generate karo, WhatsApp/group me daal do — students apne phone se khud register kar lenge, aur seedha tere Students list me aa jayenge.</p>
+        <p class="subtitle">Generate a link and share it in your WhatsApp/class group — students can register themselves from their own phone, and they'll show up directly in your Students list.</p>
 
         <form method="POST" style="margin-bottom:24px;">
             <div class="input-group">
@@ -12,7 +12,7 @@
                 <input type="text" name="batch" placeholder="e.g. DATA SCIENCE, 10th A...">
             </div>
             <div class="input-group">
-                <label>Link kitni der tak valid rahe?</label>
+                <label>How long should the link stay valid?</label>
                 <select name="hours" class="form-select">
                     <option value="1">1 Hour</option>
                     <option value="6">6 Hours</option>
@@ -25,26 +25,26 @@
         </form>
 
         {% if links %}
-        <h3 style="font-size:16px;margin-bottom:12px;">Existing Links</h3>
+        <h3 style="font-size:16px;margin-bottom:12px;color:var(--text);">Existing Links</h3>
         {% for l in links %}
-        <div style="background:var(--card-soft, #1a1f2e);padding:14px;border-radius:12px;margin-bottom:12px;">
+        <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <span style="font-size:13px;color:#9ca3af;">{{ l.batch if l.batch else "Any batch" }} · expires {{ l.expires_at }}</span>
+                <span style="font-size:13px;color:var(--text-muted);">{{ l.batch if l.batch else "Any batch" }} · expires {{ l.expires_at }}</span>
                 {% if l.expired or not l.is_active %}
-                    <span style="color:var(--danger,#f87171);font-size:12px;font-weight:600;">{{ "Expired" if l.expired else "Deactivated" }}</span>
+                    <span style="color:var(--danger,#dc2626);font-size:12px;font-weight:600;">{{ "Expired" if l.expired else "Deactivated" }}</span>
                 {% else %}
-                    <span style="color:#4ade80;font-size:12px;font-weight:600;">Active</span>
+                    <span style="color:#16a34a;font-size:12px;font-weight:600;">Active</span>
                 {% endif %}
             </div>
             {% if not l.expired and l.is_active %}
             <div style="display:flex;gap:8px;">
                 <input type="text" readonly value="{{ request_host }}/join/{{ l.token }}"
-                       style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid #333;background:#0f1420;color:#e5e7eb;font-size:12px;"
+                       style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;"
                        onclick="this.select()">
                 <button type="button" class="btn-primary" style="width:auto;padding:8px 14px;font-size:12px;"
                         onclick="navigator.clipboard.writeText('{{ request_host }}/join/{{ l.token }}'); this.textContent='Copied!'">Copy</button>
                 <form method="POST" action="/registration-links/deactivate/{{ l.token }}">
-                    <button type="submit" style="padding:8px 14px;font-size:12px;border-radius:8px;border:1px solid #f87171;background:transparent;color:#f87171;">Stop</button>
+                    <button type="submit" style="padding:8px 14px;font-size:12px;border-radius:8px;border:1px solid #dc2626;background:transparent;color:#dc2626;">Stop</button>
                 </form>
             </div>
             {% endif %}

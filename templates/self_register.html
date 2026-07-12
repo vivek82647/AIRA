@@ -6,15 +6,15 @@
 
         {% if link_invalid %}
             <h2>Link Expired</h2>
-            <p class="subtitle">Ye registration link expire ho chuka hai ya band kar diya gaya hai. Apne Sir/Madam se naya link maango.</p>
+            <p class="subtitle">This registration link has expired or been deactivated. Please ask your Sir/Madam for a new link.</p>
 
         {% elif success %}
             <h2>✅ Registered!</h2>
-            <p class="subtitle">{{ student_name }}, tera registration ho gaya. Ab tu attendance ke camera me automatically recognize ho jayega.</p>
+            <p class="subtitle">{{ student_name }}, your registration is complete. You'll now be recognized automatically by the attendance camera.</p>
 
         {% else %}
             <h2>Student Registration</h2>
-            <p class="subtitle">Apna naam, roll number bharo aur camera se 5 photo capture karo (achi lighting me, seedha camera dekh ke)</p>
+            <p class="subtitle">Fill in your details and capture 5 photos with your camera (good lighting, look straight at the camera)</p>
 
             {% if error %}
             <div style="background:var(--danger-soft);color:var(--danger);padding:10px 14px;border-radius:10px;margin-bottom:16px;font-size:14px;text-align:left;">{{ error }}</div>
@@ -36,12 +36,12 @@
             <form method="POST" id="regForm">
                 <div class="input-group">
                     <label>Your Name</label>
-                    <input type="text" name="name" placeholder="Apna pura naam likho" required>
+                    <input type="text" name="name" placeholder="Enter your full name" required>
                 </div>
 
                 <div class="input-group">
                     <label>Roll Number</label>
-                    <input type="text" name="roll" placeholder="Apna roll number likho" required>
+                    <input type="text" name="roll" placeholder="Enter your roll number" required>
                 </div>
 
                 <div class="input-group">
@@ -69,7 +69,7 @@ const thumbs = document.getElementById("thumbs");
 const submitBtn = document.getElementById("submitBtn");
 
 startCamera(video).catch(err => {
-    alert("Camera access nahi mila. Browser permission allow karo, aur HTTPS pe hona chahiye (mobile ke liye zaroori).");
+    alert("Couldn't access the camera. Please allow camera permission in your browser, and make sure you're on HTTPS (required on mobile).");
     console.error(err);
 });
 

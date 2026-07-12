@@ -324,7 +324,7 @@ def self_register(token):
             return render_template(
                 "self_register.html",
                 default_batch=default_batch,
-                error="Naam, roll number aur kam se kam 1 photo (camera se capture karo) zaroori hai."
+                error="Name, roll number, and at least 1 photo (captured via camera) are required."
             )
 
         encodings = []
@@ -344,7 +344,7 @@ def self_register(token):
             return render_template(
                 "self_register.html",
                 default_batch=default_batch,
-                error="Face detect nahi hua. Achi lighting me, seedha camera dekh ke dobara try karo."
+                error="No face detected. Please try again in good lighting, looking straight at the camera."
             )
 
         avg_encoding = np.mean(encodings, axis=0)
@@ -367,19 +367,19 @@ def self_register(token):
             return render_template(
                 "self_register.html",
                 default_batch=default_batch,
-                error=f"Roll number '{roll}' pehle se register hai. Apne Sir/Madam se check karo ya alag roll number try karo."
+                error=f"Roll number '{roll}' is already registered. Please check with your Sir/Madam or try a different roll number."
             )
         except Exception as e:
             if "unique" in str(e).lower() or "duplicate" in str(e).lower():
                 return render_template(
                     "self_register.html",
                     default_batch=default_batch,
-                    error=f"Roll number '{roll}' pehle se register hai. Apne Sir/Madam se check karo ya alag roll number try karo."
+                    error=f"Roll number '{roll}' is already registered. Please check with your Sir/Madam or try a different roll number."
                 )
             return render_template(
                 "self_register.html",
                 default_batch=default_batch,
-                error=f"Registration fail ho gaya: {e}"
+                error=f"Registration failed: {e}"
             )
         finally:
             conn.close()
