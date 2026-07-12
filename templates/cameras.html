@@ -53,6 +53,12 @@
 
         <a href="/download-agent" class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-bottom:20px;">⬇ Download Agent Script (cctv_agent.py)</a>
 
+        <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;margin-bottom:20px;font-size:13px;color:var(--text-muted);">
+            <strong style="color:var(--text);">No CCTV yet? Test it first with:</strong><br>
+            • Your laptop's webcam — just use <code>--rtsp 0</code> instead of a camera URL<br>
+            • Your phone — install the free "IP Webcam" app (Android), tap "Start server", and use the URL it shows (e.g. <code>http://192.168.1.5:8080/video</code>) as <code>--rtsp</code>. Phone and PC must be on the same WiFi.
+        </div>
+
         <div style="background:var(--bg-alt);border:1px solid var(--border);padding:14px;border-radius:12px;margin-bottom:20px;">
             <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">Your institute's API Key (needed by the agent):</div>
             <div style="display:flex;gap:8px;">
