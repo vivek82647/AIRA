@@ -2,9 +2,10 @@
 import os
 import sqlite3
 import pickle
+import secrets
 import numpy as np
 import cv2  # opencv-python-headless: drawing/imwrite work fine, no GUI needed
-from datetime import datetime
+from datetime import datetime, timedelta
 from PIL import Image
 
 from flask import Flask, render_template, request, redirect, session, jsonify
@@ -218,6 +219,174 @@ def register():
         return redirect("/students")
 
     return render_template("register.html")
+
+
+# ================== SELF-REGISTRATION LINKS ==================
+@app.route("/registration-links", methods=["GET", "POST"])
+def registration_links():
+    if not session.get("admin"):
+        return redirect("/login")
+
+    inst_id = get_inst_id()
+    conn = connect_db()
+    cur = conn.cursor()
+
+    if request.method == "POST":
+        batch = request.form.get("batch", "").strip()
+        hours = int(request.form.get("hours", "24"))
+        token = secrets.token_urlsafe(12)
+        now = datetime.now()
+        expires_at = now + timedelta(hours=hours)
+
+        cur.execute(
+            "INSERT INTO registration_links (token, institution_id, batch, created_at, expires_at, is_active) VALUES (?,?,?,?,?,1)",
+            (token, inst_id, batch, now.strftime("%Y-%m-%d %H:%M:%S"), expires_at.strftime("%Y-%m-%d %H:%M:%S"))
+        )
+        conn.commit()
+
+    cur.execute(
+        "SELECT token, batch, created_at, expires_at, is_active FROM registration_links WHERE institution_id=? ORDER BY id DESC",
+        (inst_id,)
+    )
+    rows = cur.fetchall()
+    conn.close()
+
+    now = datetime.now()
+    links = []
+    for token, batch, created_at, expires_at, is_active in rows:
+        expires_dt = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S")
+        links.append({
+            "token": token,
+            "batch": batch,
+            "created_at": created_at,
+            "expires_at": expires_at,
+            "is_active": bool(is_active),
+            "expired": now > expires_dt,
+        })
+
+    return render_template("registration_links.html", links=links, request_host=request.host_url.rstrip("/"))
+
+
+@app.route("/registration-links/deactivate/<token>", methods=["POST"])
+def deactivate_link(token):
+    if not session.get("admin"):
+        return redirect("/login")
+
+    inst_id = get_inst_id()
+    conn = connect_db()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE registration_links SET is_active=0 WHERE token=? AND institution_id=?",
+        (token, inst_id)
+    )
+    conn.commit()
+    conn.close()
+    return redirect("/registration-links")
+
+
+def _get_valid_link(token):
+    """Returns (institution_id, batch) if token is active and not expired, else None."""
+    conn = connect_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT institution_id, batch, expires_at, is_active FROM registration_links WHERE token=?",
+        (token,)
+    )
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+    inst_id, batch, expires_at, is_active = row
+    if not is_active:
+        return None
+    expires_dt = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S")
+    if datetime.now() > expires_dt:
+        return None
+    return inst_id, batch
+
+
+@app.route("/join/<token>", methods=["GET", "POST"])
+def self_register(token):
+    link = _get_valid_link(token)
+    if not link:
+        return render_template("self_register.html", link_invalid=True)
+
+    inst_id, default_batch = link
+
+    if request.method == "POST":
+        name = request.form.get("name")
+        roll = request.form.get("roll")
+        batch = request.form.get("batch") or default_batch
+        images_b64 = request.form.getlist("images")
+
+        if not (name and roll and batch and images_b64):
+            return render_template(
+                "self_register.html",
+                default_batch=default_batch,
+                error="Naam, roll number aur kam se kam 1 photo (camera se capture karo) zaroori hai."
+            )
+
+        encodings = []
+        first_img = None
+
+        for data_url in images_b64:
+            try:
+                img = decode_base64_image(data_url)
+                if first_img is None:
+                    first_img = img
+                emb = engine.get_embedding(img)
+                encodings.append(emb)
+            except Exception:
+                continue
+
+        if not encodings:
+            return render_template(
+                "self_register.html",
+                default_batch=default_batch,
+                error="Face detect nahi hua. Achi lighting me, seedha camera dekh ke dobara try karo."
+            )
+
+        avg_encoding = np.mean(encodings, axis=0)
+        avg_encoding = avg_encoding / np.linalg.norm(avg_encoding)
+
+        os.makedirs("static/students", exist_ok=True)
+        if first_img is not None:
+            Image.fromarray(first_img).save(f"static/students/{name}_{roll}.jpg")
+
+        conn = connect_db()
+        cur = conn.cursor()
+
+        try:
+            cur.execute(
+                "INSERT INTO students (name, roll, batch, encoding, institution_id) VALUES (?,?,?,?,?)",
+                (name, roll, batch, pickle.dumps(avg_encoding), inst_id)
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            return render_template(
+                "self_register.html",
+                default_batch=default_batch,
+                error=f"Roll number '{roll}' pehle se register hai. Apne Sir/Madam se check karo ya alag roll number try karo."
+            )
+        except Exception as e:
+            if "unique" in str(e).lower() or "duplicate" in str(e).lower():
+                return render_template(
+                    "self_register.html",
+                    default_batch=default_batch,
+                    error=f"Roll number '{roll}' pehle se register hai. Apne Sir/Madam se check karo ya alag roll number try karo."
+                )
+            return render_template(
+                "self_register.html",
+                default_batch=default_batch,
+                error=f"Registration fail ho gaya: {e}"
+            )
+        finally:
+            conn.close()
+
+        return render_template("self_register.html", success=True, student_name=name)
+
+    return render_template("self_register.html", default_batch=default_batch)
 
 
 # ================== STUDENTS ==================

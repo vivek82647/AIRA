@@ -143,6 +143,17 @@ def init_db():
             )
         """)
         cur.execute("""
+            CREATE TABLE IF NOT EXISTS registration_links (
+                id SERIAL PRIMARY KEY,
+                token TEXT UNIQUE,
+                institution_id INTEGER,
+                batch TEXT,
+                created_at TEXT,
+                expires_at TEXT,
+                is_active INTEGER DEFAULT 1
+            )
+        """)
+        cur.execute("""
             INSERT INTO institutions (id, name, email, password)
             VALUES (1, 'Demo Institute', 'admin@aira.com', '1234')
             ON CONFLICT (id) DO NOTHING
@@ -196,6 +207,17 @@ def init_db():
                 time TEXT,
                 confidence REAL,
                 institution_id INTEGER DEFAULT 1
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS registration_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token TEXT UNIQUE,
+                institution_id INTEGER,
+                batch TEXT,
+                created_at TEXT,
+                expires_at TEXT,
+                is_active INTEGER DEFAULT 1
             )
         """)
         cur.execute("INSERT OR IGNORE INTO institutions (id, name, email, password) VALUES (1, 'Demo Institute', 'admin@aira.com', '1234')")
