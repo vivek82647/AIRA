@@ -6,7 +6,18 @@ import secrets
 import numpy as np
 import cv2  # opencv-python-headless: drawing/imwrite work fine, no GUI needed
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from PIL import Image
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def now_ist():
+    """HF Spaces containers run in UTC by default, which showed the wrong
+    time/date on attendance records for users in India. This returns the
+    current wall-clock time in IST as a naive datetime, so every existing
+    strftime/strptime call in this file keeps working unchanged."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 from flask import Flask, render_template, request, redirect, session, jsonify, send_file
 
@@ -39,7 +50,7 @@ def index():
         session["institution_id"] = 1
 
     inst_id = get_inst_id()
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = now_ist().strftime("%Y-%m-%d")
     stats = {"total_students": 0, "present_today": 0, "absent_today": 0,
              "sessions_today": 0, "attendance_pct": 0, "recent": [], "week": []}
     try:
@@ -66,7 +77,7 @@ def index():
     except Exception:
         pass
 
-    return render_template("index.html", stats=stats, today_str=datetime.now().strftime("%A, %d %B %Y"))
+    return render_template("index.html", stats=stats, today_str=now_ist().strftime("%A, %d %B %Y"))
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -236,7 +247,7 @@ def registration_links():
         batch = request.form.get("batch", "").strip()
         hours = int(request.form.get("hours", "24"))
         token = secrets.token_urlsafe(12)
-        now = datetime.now()
+        now = now_ist()
         expires_at = now + timedelta(hours=hours)
 
         cur.execute(
@@ -252,7 +263,7 @@ def registration_links():
     rows = cur.fetchall()
     conn.close()
 
-    now = datetime.now()
+    now = now_ist()
     links = []
     for token, batch, created_at, expires_at, is_active in rows:
         expires_dt = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S")
@@ -302,7 +313,7 @@ def _get_valid_link(token):
     if not is_active:
         return None
     expires_dt = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S")
-    if datetime.now() > expires_dt:
+    if now_ist() > expires_dt:
         return None
     return inst_id, batch
 
@@ -406,7 +417,7 @@ def cameras():
         if room_name and rtsp_url:
             cur.execute(
                 "INSERT INTO cameras (institution_id, room_name, rtsp_url, is_active, created_at) VALUES (?,?,?,1,?)",
-                (inst_id, room_name, rtsp_url, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+                (inst_id, room_name, rtsp_url, now_ist().strftime("%Y-%m-%d %H:%M:%S"))
             )
             conn.commit()
 
@@ -528,7 +539,7 @@ def api_agent_recognize():
         labels.append((s[0], s[1]))
 
     faces = engine.get_faces(img)
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = now_ist().strftime("%Y-%m-%d")
     results = []
 
     for box, emb in faces:
@@ -546,7 +557,7 @@ def api_agent_recognize():
             if not cur.fetchone():
                 cur.execute(
                     "INSERT INTO attendance (name, roll, date, time, confidence, institution_id) VALUES (?,?,?,?,?,?)",
-                    (name_out, roll_out, today, datetime.now().strftime("%H:%M:%S"), score, inst_id)
+                    (name_out, roll_out, today, now_ist().strftime("%H:%M:%S"), score, inst_id)
                 )
                 conn.commit()
                 status = "marked"
@@ -632,7 +643,7 @@ def upload():
             embeddings.append(emb)
             labels.append((s[0], s[1]))
 
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = now_ist().strftime("%Y-%m-%d")
         marked_rolls = set()
 
         for (box, emb) in faces:
@@ -656,7 +667,7 @@ def upload():
                     if not cur.fetchone():
                         cur.execute(
                             "INSERT INTO attendance (name, roll, date, time, confidence, institution_id) VALUES (?,?,?,?,?,?)",
-                            (name, roll, today, datetime.now().strftime("%H:%M:%S"), score, get_inst_id())
+                            (name, roll, today, now_ist().strftime("%H:%M:%S"), score, get_inst_id())
                         )
                         conn.commit()
                         marked_names.append(name)
@@ -838,7 +849,7 @@ def api_recognize():
         labels.append((s[0], s[1]))
 
     faces = engine.get_faces(img)
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = now_ist().strftime("%Y-%m-%d")
     results = []
 
     for box, emb in faces:
@@ -857,7 +868,7 @@ def api_recognize():
             if not cur.fetchone():
                 cur.execute(
                     "INSERT INTO attendance (name, roll, date, time, confidence, institution_id) VALUES (?,?,?,?,?,?)",
-                    (name_out, roll_out, today, datetime.now().strftime("%H:%M:%S"), score, get_inst_id())
+                    (name_out, roll_out, today, now_ist().strftime("%H:%M:%S"), score, get_inst_id())
                 )
                 conn.commit()
                 status = "marked"
@@ -912,7 +923,7 @@ def upload_video():
         fps = cap.get(cv2.CAP_PROP_FPS) or 25
         sample_every = max(int(fps), 1)  # check ~1 frame per second of video
 
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = now_ist().strftime("%Y-%m-%d")
         marked_rolls = set()
         frame_idx = 0
 
@@ -937,7 +948,7 @@ def upload_video():
                             if not cur.fetchone():
                                 cur.execute(
                                     "INSERT INTO attendance (name, roll, date, time, confidence, institution_id) VALUES (?,?,?,?,?,?)",
-                                    (name, roll, today, datetime.now().strftime("%H:%M:%S"), score, get_inst_id())
+                                    (name, roll, today, now_ist().strftime("%H:%M:%S"), score, get_inst_id())
                                 )
                                 conn.commit()
                                 marked_names.append(name)
@@ -1044,7 +1055,7 @@ def export_csv():
         writer.writerow(r)
 
     csv_data = output.getvalue()
-    filename = f"attendance_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"attendance_{now_ist().strftime('%Y%m%d_%H%M%S')}.csv"
 
     return Response(
         csv_data,
@@ -1067,7 +1078,7 @@ def analytics():
     cur.execute("SELECT COUNT(*) FROM attendance WHERE institution_id=?", (get_inst_id(),))
     total_attendance = cur.fetchone()[0]
 
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = now_ist().strftime("%Y-%m-%d")
     cur.execute("SELECT COUNT(DISTINCT roll) FROM attendance WHERE date = ? AND institution_id=?", (today_str, get_inst_id()))
     today_present = cur.fetchone()[0]
 
